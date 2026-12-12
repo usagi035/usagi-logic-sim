@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Logic Simulator JSON Converter</title>
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#191f28;--line:#303a48;--text:#e8edf4;--muted:#9aa8b8;--accent:#7cafff;--ok:#75d6a0;--bad:#ff8585}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,sans-serif}
+main{width:min(850px,calc(100% - 32px));margin:48px auto}
+h1{font-size:25px;margin:0 0 8px}p{color:var(--muted);margin:6px 0 20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;margin:18px 0}
+.drop{border:1px dashed #60748e;border-radius:10px;padding:28px;text-align:center;background:#141a22}
+.drop.over{border-color:var(--accent);background:#1b2738}
+input[type=file]{max-width:100%;margin-top:12px}
+button{border:0;border-radius:9px;padding:11px 18px;background:var(--accent);color:#101722;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1117;padding:14px;border-radius:9px;color:#cbd6e2;max-height:260px;overflow:auto}
+.status{margin-top:14px;padding:12px;border-radius:9px;background:#111820}
+.ok{color:var(--ok)}.err{color:var(--bad)}
+small{color:var(--muted)}code{color:#c9ddff}
+</style>
+</head>
+<body>
+<main>
+  <h1>Logic Simulator JSON Converter</h1>
+  <p>旧形式の回路JSONを、Logic Simulator v4形式へ変換します。ファイルはブラウザー内で処理され、外部へ送信されません。</p>
+  <section class="panel">
+    <h2>1. 旧JSONを読み込む</h2>
+    <div class="drop" id="drop">
+      JSONファイルをここにドラッグ＆ドロップ
+      <br>または
+      <br><input id="file" type="file" accept=".json,application/json">
+    </div>
+    <div id="fileInfo"><small>ファイル未選択</small></div>
+  </section>
+  <section class="panel">
+    <h2>2. 変換結果</h2>
+    <div id="status" class="status">JSONファイルを選択してください。</div>
+    <pre id="details">変換後の部品数・配線数などをここに表示します。</pre>
+    <div class="actions">
+      <button id="convert" disabled>v4形式に変換</button>
+      <button id="download" disabled>変換済みJSONを保存</button>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>変換内容</h2>
+    <ul>
+      <li><code>components</code> を <code>cs</code> に変換</li>
+      <li>部品に <code>layer</code> がない場合、レイヤー1を割り当て</li>
+      <li><code>format</code> を <code>logic-sim-v4</code> に設定</li>
+      <li><code>nid</code>・<code>lnid</code>・<code>activeLayerId</code>・<code>layers</code> を補完</li>
+      <li>部品の固有プロパティと <code>wires</code> は基本的に保持</li>
+    </ul>
+    <small>※ v4仕様への構造変換ツールです。部品の動作仕様そのものが変更されている場合、変換後も完全に動作するとは限りません。</small>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let source = null, converted = null, filename = "circuit";
+  const status = (msg, good=true) => {
+    $("status").textContent = msg;
+    $("status").className = "status " + (good ? "ok" : "err");
+  };
+  function loadFile(file) {
+    if (!file) return;
+    filename = file.name.replace(/\.json$/i, "") || "circuit";
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        source = JSON.parse(reader.result);
+        converted = null;
+        $("download").disabled = true;
+        $("convert").disabled = false;
+        $("fileInfo").textContent = `読み込み済み: ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+        status("JSONを読み込みました。変換を実行できます。");
+        $("details").textContent = `ルートキー: ${Object.keys(source).join(", ")}\n形式: ${source.format ?? "(未指定)"}\n部品配列: ${Array.isArray(source.cs) ? "cs" : Array.isArray(source.components) ? "components" : "未検出"}\n配線配列: ${Array.isArray(source.wires) ? source.wires.length + "本" : "未検出"}`;
+      } catch (e) {
+        source = null;
+        $("convert").disabled = true;
+        $("download").disabled = true;
+        status("JSONの解析に失敗しました: " + e.message, false);
+      }
+    };
+    reader.readAsText(file, "UTF-8");
+  }
+  function convert() {
+    try {
+      if (!source || typeof source !== "object" || Array.isArray(source)) throw Error("JSONのルートはオブジェクトである必要があります。");
+      const oldParts = Array.isArray(source.cs) ? source.cs :
+                       Array.isArray(source.components) ? source.components :
+                       Array.isArray(source.nodes) ? source.nodes :
+                       Array.isArray(source.c) ? source.c : null;
+      const wires = Array.isArray(source.wires) ? source.wires :
+                    Array.isArray(source.ws) ? source.ws :
+                    Array.isArray(source.edges) ? source.edges :
+                    Array.isArray(source.links) ? source.links : null;
+      if (!oldParts) throw Error("部品配列が見つかりません（cs / components / nodes / c）。");
+      if (!wires) throw Error("配線配列が見つかりません（wires / ws / edges / links）。");
+
+      const parts = oldParts.map(p => ({...p}));
+      const validLayers = Array.isArray(source.layers) && source.layers.length
+        ? source.layers.map(l => ({...l})) : [{id:1,name:"レイヤー 1"}];
+      const layerIds = new Set(validLayers.map(l => l.id));
+      const firstLayerId = validLayers[0].id;
+      let assignedLayers = 0;
+      for (const p of parts) {
+        if (p.layer == null || !layerIds.has(p.layer)) {
+          p.layer = firstLayerId;
+          assignedLayers++;
+        }
+      }
+      const ids = parts.map(p => Number(p.id)).filter(Number.isFinite);
+      const maxPartId = ids.length ? Math.max(...ids) : 0;
+      const layerNums = validLayers.map(l => Number(l.id)).filter(Number.isFinite);
+      const maxLayerId = layerNums.length ? Math.max(...layerNums) : 1;
+      const activeLayerId = layerIds.has(source.activeLayerId) ? source.activeLayerId : firstLayerId;
+
+      converted = {
+        format: "logic-sim-v4",
+        exportedAt: source.exportedAt || source.savedAt || new Date().toISOString(),
+        nid: Number.isFinite(source.nid) && source.nid > maxPartId ? source.nid : maxPartId + 1,
+        lnid: Number.isFinite(source.lnid) && source.lnid > maxLayerId ? source.lnid : maxLayerId + 1,
+        activeLayerId,
+        layers: validLayers,
+        cs: parts,
+        wires: wires.map(w => ({...w}))
+      };
+
+      const partIds = new Set(parts.map(p => p.id));
+      const dangling = converted.wires.filter(w => !partIds.has(w.a) || !partIds.has(w.b)).length;
+      const missingCore = parts.filter(p => !Number.isFinite(Number(p.id)) || typeof p.k !== "string" ||
+        !Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))).length;
+      const duplicateIds = parts.length - partIds.size;
+      const unknownRoot = Object.keys(source).filter(k => !["format","version","savedAt","onColor","exportedAt","nid","lnid","activeLayerId","layers","cs","components","nodes","c","wires","ws","edges","links"].includes(k));
+      $("details").textContent =
+        `変換結果\n部品数: ${parts.length}\n配線数: ${wires.length}\nレイヤー数: ${validLayers.length}\n補完したlayer: ${assignedLayers}\nnid: ${converted.nid}\nlnid: ${converted.lnid}\n重複ID: ${duplicateIds}\n参照先のない配線: ${dangling}\n必須フィールド不足の部品: ${missingCore}` +
+        (unknownRoot.length ? `\n未移行の旧ルート項目: ${unknownRoot.join(", ")}` : "");
+      $("download").disabled = false;
+      status("変換が完了しました。結果を確認してJSONを保存してください。");
+    } catch (e) {
+      converted = null;
+      $("download").disabled = true;
+      status("変換できませんでした: " + e.message, false);
+    }
+  }
+  function download() {
+    if (!converted) return;
+    const blob = new Blob([JSON.stringify(converted, null, 2)], {type:"application/json;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename + "_v4.json"; a.click();
+    URL.revokeObjectURL(url);
+  }
+  $("file").addEventListener("change", e => loadFile(e.target.files[0]));
+  $("convert").addEventListener("click", convert);
+  $("download").addEventListener("click", download);
+  const drop = $("drop");
+  drop.addEventListener("dragover", e => {e.preventDefault();drop.classList.add("over");});
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => {e.preventDefault();drop.classList.remove("over");loadFile(e.dataTransfer.files[0]);});
+})();
+</script>
+</body>
+</html>
