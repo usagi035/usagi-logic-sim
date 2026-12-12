@@ -2100,9 +2100,11 @@
           <li><b>回路レイヤー &amp; ビア (Via)</b>: 右側のレイヤーパネルからレイヤーの追加・切替・順序入れ替え（上下ボタンやドラッグ）ができます。ヘッダー右側の最小化ボタン（または
             <code>L</code>
             キー）でコンパクト表示に切り替えたり、ヘッダーや最小化ボタンをドラッグして好きな位置へ移動（ダブルクリックで右上へ戻す）したりできます。最小化ボタン上でホイール回転すると、展開せずにレイヤーを切り替えられます。選択外のレイヤーは非表示になりますが、バックグラウンドで処理は動き続けます。異なるレイヤー間で信号を受け渡すには「<b>ビア
-              (Via)</b>」を置き、同じチャンネル番号（CH 0〜15）を設定してください（タップでもCH+1切替可能）。</li>
+              (Via)</b>」を置き、同じチャンネル番号（CH 0〜15）を設定してください（タップでもCH+1切替可能）。
+          </li>
           <li><b>配線・複数接続</b>: 出力ピンから入力ピンへドラッグ。<b>1つの出力ピン・1つの入力ピンに複数本の配線をつなげます</b>（入力ピン複数接続はワイヤードOR動作）。また、既存の配線の上で
-            <code>Shift</code>+ドラッグ（またはダブルクリック）すると途中に<b>分岐点</b>を作って分岐配線できます。</li>
+            <code>Shift</code>+ドラッグ（またはダブルクリック）すると途中に<b>分岐点</b>を作って分岐配線できます。
+          </li>
           <li><b>バス配線</b>:
             「バス合流」「バス分岐」「バス入力」「バス表示」「n-bitゲート」「n-bit全加算器」「ビア」を使うと、2〜16bitの信号を<b>1本の太いバス配線</b>でまとめて配線できます。四角いピンがバスピンです。
           </li>
@@ -5876,6 +5878,29 @@
       const a = col[3] === undefined ? 1 : Math.max(0, Math.min(1, col[3]));
       return a >= 0.999 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${+a.toFixed(3)})`;
     }
+    function bezAxisBounds(p0, p1, p2, p3) {
+      let mn = Math.min(p0, p3), mx = Math.max(p0, p3);
+      const a = -p0 + 3 * p1 - 3 * p2 + p3, b = p0 - 2 * p1 + p2, c = p1 - p0;
+      const check = t => {
+        if (t > 0 && t < 1) {
+          const mt = 1 - t;
+          const v = mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+      };
+      if (Math.abs(a) < 1e-9) {
+        if (Math.abs(b) > 1e-9) check(-c / (2 * b));
+      } else {
+        const d = b * b - a * c;
+        if (d >= 0) {
+          const s = Math.sqrt(d);
+          check((-b + s) / a);
+          check((-b - s) / a);
+        }
+      }
+      return [mn, mx];
+    }
 
     function buildSchematicSvg() {
       refreshPalette();
@@ -5886,18 +5911,68 @@
       const wList = wires.filter(w => { const a = cs.get(w.a), b = cs.get(w.b); return a && b && a.layer === activeLayerId && b.layer === activeLayerId; });
 
       let x0 = 0, y0 = 0, x1 = 480, y1 = 320;
+      const wireGeos = [];
       if (list.length) {
         x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity;
         for (const c of list) {
           const [bx, by, bw, bh] = bb(c);
-          x0 = Math.min(x0, bx - 32); y0 = Math.min(y0, by - 36);
-          x1 = Math.max(x1, bx + bw + 32); y1 = Math.max(y1, by + bh + 32);
+          const labelStr = c.k === 'junc' ? (c.n || '') : ttl(c);
+          const halfLabelW = labelStr ? Math.ceil(labelStr.length * 7) : 0;
+          const cx = bx + bw * 0.5;
+          x0 = Math.min(x0, bx - 16, cx - halfLabelW - 4);
+          y0 = Math.min(y0, by - (labelStr ? 28 : 16));
+          x1 = Math.max(x1, bx + bw + 16, cx + halfLabelW + 4);
+          y1 = Math.max(y1, by + bh + 16);
+        }
+        for (const w of wList) {
+          const ca = cs.get(w.a), cb = cs.get(w.b);
+          const val = ca.o[w.ap] >>> 0, bw = w.busW || 1, on = val !== 0;
+          const lw = std === 'canvas'
+            ? (bw > 1 ? (on ? 5.5 : 4) : (on ? 3.5 : 2))
+            : (bw > 1 ? (on ? 3.5 : 2.5) : (on && colMode === 'signal' ? 2.5 : 1.5));
+          const [sx, sy] = po(ca, w.ap), [ex, ey] = pi(cb, w.bp);
+          let dStr = '', midPt = null, wx0, wy0, wx1, wy1;
+          if (wireStyle === 'curve') {
+            const ctrl = bezCtrl(sx, sy, dO(ca), ex, ey, dI(cb));
+            dStr = bezPath(ctrl);
+            [wx0, wx1] = bezAxisBounds(ctrl[0], ctrl[2], ctrl[4], ctrl[6]);
+            [wy0, wy1] = bezAxisBounds(ctrl[1], ctrl[3], ctrl[5], ctrl[7]);
+            if (std === 'canvas' && bw > 1) midPt = evalBezierAt(ctrl, 0.5);
+          } else {
+            const mx = Math.round((sx + ex) * 0.5);
+            dStr = `M${sx} ${sy} L${mx} ${sy} L${mx} ${ey} L${ex} ${ey}`;
+            wx0 = Math.min(sx, ex, mx); wx1 = Math.max(sx, ex, mx);
+            wy0 = Math.min(sy, ey); wy1 = Math.max(sy, ey);
+            if (std === 'canvas' && bw > 1) midPt = [mx, (sy + ey) * 0.5];
+          }
+          const wm = lw * 0.5 + 6;
+          x0 = Math.min(x0, wx0 - wm); y0 = Math.min(y0, wy0 - wm);
+          x1 = Math.max(x1, wx1 + wm); y1 = Math.max(y1, wy1 + wm);
+
+          let badge = '', bwPx = 0;
+          if (midPt) {
+            badge = `${bw}b:${val.toString(16).toUpperCase()}`;
+            bwPx = Math.max(32, badge.length * 6.5 + 10);
+            x0 = Math.min(x0, midPt[0] - bwPx * 0.5 - 4);
+            x1 = Math.max(x1, midPt[0] + bwPx * 0.5 + 4);
+            y0 = Math.min(y0, midPt[1] - 12);
+            y1 = Math.max(y1, midPt[1] + 12);
+          }
+          wireGeos.push({ val, bw, on, lw, dStr, midPt, badge, bwPx });
         }
       }
-      const pad = withFrame ? 48 : 24, tbH = withFrame ? 40 : 0;
-      const vx = Math.floor(x0 - pad), vy = Math.floor(y0 - pad);
-      const vw = Math.max(320, Math.ceil(x1 - x0 + pad * 2));
-      const vh = Math.max(220, Math.ceil(y1 - y0 + pad * 2 + tbH));
+
+      const frameMargin = 10, innerPad = 24, tbH = withFrame ? 34 : 0;
+      const topPad = withFrame ? frameMargin + innerPad : innerPad;
+      const sidePad = withFrame ? frameMargin + innerPad : innerPad;
+      const botPad = withFrame ? frameMargin + innerPad + tbH : innerPad;
+      const baseW = Math.ceil(x1 - x0) + sidePad * 2;
+      const baseH = Math.ceil(y1 - y0) + topPad + botPad;
+      const vw = Math.max(320, baseW);
+      const vh = Math.max(220, baseH);
+      const vx = Math.floor(x0 - sidePad - (vw - baseW) * 0.5);
+      const vy = Math.floor(y0 - topPad - (vh - baseH) * 0.5);
+
       const svgFont = "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif";
       const parts = [];
 
@@ -5952,29 +6027,12 @@
         const onWireCol = colMode === 'signal' ? (wColOn || theme.on) : theme.on;
         const offWireCol = colMode === 'signal' ? (wColOff || theme.ctl) : theme.ctl;
 
-        for (const w of wList) {
-          const ca = cs.get(w.a), cb = cs.get(w.b);
-          const val = ca.o[w.ap] >>> 0, bw = w.busW || 1, on = val !== 0;
-          const lw = bw > 1 ? (on ? 5.5 : 4) : (on ? 3.5 : 2);
-          const wc = on ? onWireCol : offWireCol;
-          let dStr = '', midPt = null;
-          if (wireStyle === 'curve') {
-            const [sx, sy] = po(ca, w.ap), [ex, ey] = pi(cb, w.bp);
-            const ctrl = w.ctrl || bezCtrl(sx, sy, dO(ca), ex, ey, dI(cb));
-            dStr = bezPath(ctrl);
-            if (bw > 1) midPt = evalBezierAt(ctrl, 0.5);
-          } else {
-            const [sx, sy] = po(ca, w.ap), [ex, ey] = pi(cb, w.bp);
-            const mx = Math.round((sx + ex) * 0.5);
-            dStr = `M${sx} ${sy} L${mx} ${sy} L${mx} ${ey} L${ex} ${ey}`;
-            if (bw > 1) midPt = [mx, (sy + ey) * 0.5];
-          }
-          parts.push(`<path d="${dStr}" fill="none" ${svgColorAttr('stroke', wc)} stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"/>`);
-          if (bw > 1 && midPt) {
-            const badge = `${bw}b:${val.toString(16).toUpperCase()}`;
-            const bwPx = Math.max(32, badge.length * 6.5 + 10);
-            svgRect(midPt[0], midPt[1], bwPx, 18, 9, 1, theme.surface, wc);
-            svgText(badge, midPt[0], midPt[1], 10.5, 600, on ? theme.on : theme.text, 'center', 0);
+        for (const wg of wireGeos) {
+          const wc = wg.on ? onWireCol : offWireCol;
+          parts.push(`<path d="${wg.dStr}" fill="none" ${svgColorAttr('stroke', wc)} stroke-width="${wg.lw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+          if (wg.midPt) {
+            svgRect(wg.midPt[0], wg.midPt[1], wg.bwPx, 18, 9, 1, theme.surface, wc);
+            svgText(wg.badge, wg.midPt[0], wg.midPt[1], 10.5, 600, wg.on ? theme.on : theme.text, 'center', 0);
           }
         }
 
@@ -6105,9 +6163,9 @@
         }
 
         if (withFrame) {
-          const fx = vx + 10, fy = vy + 10, fw = vw - 20, fh = vh - 20;
+          const fx = vx + frameMargin, fy = vy + frameMargin, fw = vw - frameMargin * 2, fh = vh - frameMargin * 2;
           parts.push(`<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" fill="none" ${svgColorAttr('stroke', theme.border)} stroke-width="2"/>`);
-          const tby = fy + fh - 34;
+          const tby = fy + fh - tbH;
           parts.push(`<line x1="${fx}" y1="${tby}" x2="${fx + fw}" y2="${tby}" ${svgColorAttr('stroke', theme.border)} stroke-width="1.5"/>`);
           parts.push(`<text x="${fx + 12}" y="${tby + 22}" font-family="${svgFont}" font-size="14" font-weight="700" ${svgColorAttr('fill', theme.text)}>${escXml(titleTxt)}</text>`);
           parts.push(`<text x="${fx + fw - 12}" y="${tby + 22}" text-anchor="end" font-family="monospace" font-size="12" ${svgColorAttr('fill', theme.muted)}>${escXml(getLayerName(activeLayerId))} / CANVAS</text>`);
@@ -6122,21 +6180,10 @@
       parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="${vx} ${vy} ${vw} ${vh}">`);
       parts.push(`<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="${bg}"/>`);
 
-      for (const w of wList) {
-        const ca = cs.get(w.a), cb = cs.get(w.b);
-        const on = (ca.o[w.ap] >>> 0) !== 0, bw = w.busW || 1;
-        let stroke = on ? hi : fg;
-        const sw = bw > 1 ? (on ? 3.5 : 2.5) : (on && colMode === 'signal' ? 2.5 : 1.5);
-        if (colMode === 'signal') { const cc = on ? wireColorDefaults().on : wireColorDefaults().off; stroke = on ? (wcSaved.on || cc) : (wcSaved.off || stroke); }
-        let dStr = '';
-        if (wireStyle === 'curve' && w.ctrl) {
-          dStr = bezPath(w.ctrl);
-        } else {
-          const [sx, sy] = po(ca, w.ap), [ex, ey] = pi(cb, w.bp);
-          const mx = Math.round((sx + ex) * 0.5);
-          dStr = `M${sx} ${sy} L${mx} ${sy} L${mx} ${ey} L${ex} ${ey}`;
-        }
-        parts.push(`<path d="${dStr}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+      for (const wg of wireGeos) {
+        let stroke = wg.on ? hi : fg;
+        if (colMode === 'signal') { const cc = wg.on ? wireColorDefaults().on : wireColorDefaults().off; stroke = wg.on ? (wcSaved.on || cc) : (wcSaved.off || stroke); }
+        parts.push(`<path d="${wg.dStr}" fill="none" stroke="${stroke}" stroke-width="${wg.lw}" stroke-linecap="round" stroke-linejoin="round"/>`);
       }
 
       const jisSym = { and: '&', nand: '&', or: '≥1', nor: '≥1', xor: '=1', not: '1' };
@@ -6184,9 +6231,9 @@
       }
 
       if (withFrame) {
-        const fx = vx + 10, fy = vy + 10, fw = vw - 20, fh = vh - 20;
+        const fx = vx + frameMargin, fy = vy + frameMargin, fw = vw - frameMargin * 2, fh = vh - frameMargin * 2;
         parts.push(`<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" fill="none" stroke="${fg}" stroke-width="2"/>`);
-        const tby = fy + fh - 34;
+        const tby = fy + fh - tbH;
         parts.push(`<line x1="${fx}" y1="${tby}" x2="${fx + fw}" y2="${tby}" stroke="${fg}" stroke-width="1.5"/>`);
         parts.push(`<text x="${fx + 12}" y="${tby + 22}" font-family="${svgFont}" font-size="14" font-weight="700" fill="${fg}">${escXml(titleTxt)}</text>`);
         parts.push(`<text x="${fx + fw - 12}" y="${tby + 22}" text-anchor="end" font-family="monospace" font-size="12" fill="${muted}">${escXml(getLayerName(activeLayerId))} / ${std.toUpperCase()}</text>`);
@@ -6195,7 +6242,6 @@
       parts.push('</svg>');
       return { svg: parts.join(''), width: vw, height: vh, comps: list.length, wires: wList.length, bgCss: bg };
     }
-
     let schPrevNonCanvas = { wire: 'ortho', color: 'mono' };
     let schLastStd = schStd.value;
 
