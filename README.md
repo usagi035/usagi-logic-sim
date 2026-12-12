@@ -40,7 +40,7 @@ WebGL2 によるフルGPUインスタンシング描画を採用しており、�
 
 ## 動作環境と起動方法
 
-1. `usagi-logic-sim-v5.2_3.html` をダウンロードまたは配置します。
+1. `usagi-logic-sim-v5.2.html` をダウンロードまたは配置します。
 2. モダンブラウザ（Chrome / Edge / Firefox / Safari の最新版）でファイルを直接開きます。
 
 > **必要なブラウザ機能**
