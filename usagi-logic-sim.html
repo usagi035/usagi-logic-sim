@@ -164,6 +164,12 @@ body {
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 24px 24px;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+}
+input, textarea, [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 h1 {
   margin: 0;
@@ -173,6 +179,19 @@ h1 {
   font-weight: 600;
   padding-left: var(--space-1);
   border-left: 3px solid var(--accent);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.side-logo {
+  display: block;
+  height: 1em;
+  width: auto;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
 }
 h2 {
   margin: var(--space-2) 0 var(--space-1);
@@ -365,13 +384,6 @@ canvas#cv.hover-key, canvas#cv.hover-wire { cursor: pointer; }
   justify-content: space-between;
   gap: var(--space-1);
 }
-.side-head-txt p {
-  margin: var(--space-half) 0 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
 .sec {
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border);
@@ -983,6 +995,23 @@ details.help li {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.hud.hud-2col:not(.minimized) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-half);
+  width: min(360px, calc(100vw - var(--space-4)));
+  max-height: calc(100vh - var(--space-4));
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.hud.hud-2col:not(.minimized) .btn {
+  width: 100%;
+}
+.hud.hud-2col:not(.minimized) .hud-grip,
+.hud.hud-2col:not(.minimized) .zl {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
 .hud-grip {
   width: var(--tap-min);
   min-width: var(--tap-min);
@@ -1038,6 +1067,21 @@ body.view-only .hud-restore {
   text-align: center;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+}
+
+/* バージョン表記（背景扱い・操作/選択不可） */
+.app-ver {
+  position: fixed;
+  right: var(--space-1);
+  bottom: var(--space-half);
+  z-index: var(--z-base);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font: 600 12px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  opacity: 0.5;
 }
 
 /* ステータスバッジ & トースト & ドロップオーバーレイ */
@@ -1247,6 +1291,71 @@ body.view-only .view-badge {
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+.imp-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.imp-file {
+  font: 600 14px/1.45 var(--font-mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.imp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-1);
+}
+.imp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.imp-stat b {
+  font-size: 16px;
+  color: var(--text);
+}
+.imp-line {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.imp-warn {
+  padding: var(--space-1) var(--space-2);
+  background: var(--error-soft);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-md);
+  color: var(--error);
+  font-size: 13px;
+  font-weight: 600;
+}
+.imp-warn[hidden] {
+  display: none;
+}
+.imp-radios {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.imp-radios .sch-chk {
+  font-size: 14px;
+}
+.imp-radios input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.imp-field-disabled {
+  opacity: .5;
+}
+.imp-field-disabled .sch-chk {
+  cursor: not-allowed;
+}
 .addon-list {
   display: flex;
   flex-direction: column;
@@ -1386,7 +1495,7 @@ body.view-only .view-badge {
 @media print {
   :root { color-scheme: light; }
   body { background: #fff; color: #000; }
-  .side, .side-resizer, .rside, .hud, .badges, .toast, .drawer-scrim, .no-print {
+  .side, .side-resizer, .rside, .hud, .badges, .toast, .drawer-scrim, .no-print, .app-ver {
     display: none !important;
   }
   * { box-shadow: none !important; }
@@ -1421,8 +1530,7 @@ body.view-only .view-badge {
 <aside class="side card" id="side" aria-label="部品パレットと回路設定">
   <div class="side-head">
     <div class="side-head-txt">
-      <h1>ロジックシミュレーター</h1>
-      <p>部品を置いて、配線して、動かす。</p>
+      <h1><img class="side-logo" src="USW-32x16.svg" width="40" height="20" alt="" aria-hidden="true" draggable="false">ロジックシミュレーター</h1>
     </div>
     <button class="btn btn-icon" id="sideClose" type="button" aria-label="パネルを閉じる">
       <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>
@@ -1721,6 +1829,7 @@ body.view-only .view-badge {
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="dropOv" class="drop-ov" aria-hidden="true"><span>JSONファイルをドロップして読み込み</span></div>
+<div class="app-ver" aria-hidden="true">v5.2</div>
 
 <!-- 回路図出力モーダル -->
 <div id="schOv" class="sch-ov" hidden role="dialog" aria-modal="true" aria-labelledby="schTitle">
@@ -1816,6 +1925,55 @@ body.view-only .view-badge {
       <div class="sch-acts">
         <button class="btn" id="addonClearSaved" type="button">保存済みを初期化</button>
         <button class="btn pri" id="addonRunCode" type="button">コードを実行して登録</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 回路JSON インポート確認モーダル -->
+<div id="impOv" class="sch-ov" hidden role="dialog" aria-modal="true" aria-labelledby="impTitle">
+  <div class="sch-dlg">
+    <div class="sch-head">
+      <h2 id="impTitle">回路JSONのインポート</h2>
+      <button class="btn" id="impClose" type="button" aria-label="閉じる">閉じる</button>
+    </div>
+    <div class="imp-summary">
+      <div class="imp-file" id="impFileName">—</div>
+      <div class="imp-stats">
+        <div class="imp-stat"><span>部品数</span><b id="impCountComp">0</b></div>
+        <div class="imp-stat"><span>配線数</span><b id="impCountWire">0</b></div>
+        <div class="imp-stat"><span>レイヤー数</span><b id="impCountLayer">1</b></div>
+      </div>
+      <div class="imp-line" id="impViaInfo">ビア: なし</div>
+      <div class="imp-warn" id="impWarn" role="status" hidden></div>
+    </div>
+    <div class="sch-field">
+      <span id="impModeLabel">読み込み方法</span>
+      <div class="imp-radios" role="radiogroup" aria-labelledby="impModeLabel">
+        <label class="sch-chk"><input type="radio" name="impMode" id="impModeMerge" value="merge"> 現在の回路に組み込む</label>
+        <label class="sch-chk"><input type="radio" name="impMode" id="impModeOpen" value="open"> 新規として開く（全置換）</label>
+      </div>
+    </div>
+    <div class="sch-field" id="impLayerField">
+      <span id="impLayerLabel">配置先レイヤー</span>
+      <div class="imp-radios" role="radiogroup" aria-labelledby="impLayerLabel">
+        <label class="sch-chk"><input type="radio" name="impLayerMode" id="impLayerExisting" value="existing"> 既存レイヤーに入れる</label>
+        <label class="sch-chk"><input type="radio" name="impLayerMode" id="impLayerNew" value="new"> 新規レイヤーに挿入</label>
+      </div>
+      <select id="impLayerSel" aria-label="既存レイヤー"></select>
+    </div>
+    <div class="sch-field" id="impViaField">
+      <span id="impViaLabel">ビア (Via) の扱い</span>
+      <div class="imp-radios" role="radiogroup" aria-labelledby="impViaLabel">
+        <label class="sch-chk"><input type="radio" name="impViaMode" id="impViaAuto" value="auto"> 空きCHへ自動でずらす（推奨）</label>
+        <label class="sch-chk"><input type="radio" name="impViaMode" id="impViaKeep" value="keep"> CH番号をそのまま維持（既存回路と接続）</label>
+      </div>
+    </div>
+    <div class="sch-foot">
+      <span id="impMeta" class="sch-meta"></span>
+      <div class="sch-acts">
+        <button class="btn" id="impCancel" type="button">キャンセル</button>
+        <button class="btn pri" id="impExec" type="button">読み込む</button>
       </div>
     </div>
   </div>
@@ -3279,6 +3437,11 @@ unwmBtn.onclick=()=>setUnwMode(!unwMode);
 viewmBtn.onclick=()=>setViewMode(!viewMode);
 
 document.addEventListener('keydown',e=>{
+  if(!impOv.hidden){
+    trapFocus(e,impOv);
+    if(e.key==='Escape'){e.preventDefault();closeImportModal();}
+    return;
+  }
   if(!addonOv.hidden){
     trapFocus(e,addonOv);
     if(e.key==='Escape'){e.preventDefault();closeAddonModal();}
@@ -3298,7 +3461,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'){if(!spaceDown){spaceDown=true;cv.style.cursor='grab';}e.preventDefault();return;}
   if(mod){
     if(k==='s'){e.preventDefault();exportFile();return;}
-    if(k==='o'){e.preventDefault();if(!viewMode)fileIn.click();return;}
+    if(k==='o'){e.preventDefault();if(!viewMode)requestImport();return;}
     if(viewMode)return;
     if(k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo();return;}
     if(k==='y'){e.preventDefault();doRedo();return;}
@@ -4168,6 +4331,7 @@ try{
   if(Number.isFinite(savedW)&&savedW>=240&&savedW<=640)panelW=savedW;
 }catch(e){}
 
+let hudColsEnabled=false;
 function applyPanelWidth(w,save=false){
   const maxW=Math.max(240,Math.min(640,innerWidth-64));
   panelW=Math.max(240,Math.min(maxW,Math.round(w)));
@@ -4176,6 +4340,7 @@ function applyPanelWidth(w,save=false){
   sideResizer.setAttribute('aria-valuemax',String(maxW));
   sideResizerTip.textContent=panelW+'px';
   if(save){try{localStorage.setItem(PANEL_W_KEY,String(panelW));}catch(e){}}
+  if(hudColsEnabled)scheduleHudColumns();
 }
 applyPanelWidth(panelW,false);
 
@@ -4386,6 +4551,41 @@ hudMinBtn.onclick=()=>{
   hudRestoreBtn.focus();
 };
 applyHudLayout(false);
+
+let hudColRaf=0,hudNaturalW=0;
+function hudAvailableWidth(){
+  const mw=parseFloat(getComputedStyle(hudEl).maxWidth);
+  return Number.isFinite(mw)?mw:innerWidth-32;
+}
+function updateHudColumns(){
+  hudColRaf=0;
+  if(hudEl.classList.contains('minimized')){
+    hudEl.classList.remove('hud-2col');
+    hudNaturalW=0;
+    return;
+  }
+  if(hudEl.classList.contains('hud-2col')){
+    if(hudNaturalW&&hudAvailableWidth()>=hudNaturalW+1){
+      hudEl.classList.remove('hud-2col');
+      dirtyDraw=true;wake();
+    }
+    return;
+  }
+  const natural=hudEl.scrollWidth;
+  hudNaturalW=natural;
+  if(natural>hudEl.clientWidth+1){
+    hudEl.classList.add('hud-2col');
+    dirtyDraw=true;wake();
+  }
+}
+function scheduleHudColumns(){
+  if(hudColRaf)return;
+  hudColRaf=requestAnimationFrame(updateHudColumns);
+}
+if(typeof ResizeObserver==='function')new ResizeObserver(scheduleHudColumns).observe(hudEl);
+window.addEventListener('resize',scheduleHudColumns);
+hudColsEnabled=true;
+scheduleHudColumns();
 
 window.addEventListener('resize',()=>{
   applyPanelWidth(panelW,false);
@@ -4614,6 +4814,18 @@ recBtn.onclick=()=>{
 
 /* ---------- ファイル エクスポート / インポート / ドラッグ&ドロップ ---------- */
 const fileIn=$('#fileIn'),dropOv=$('#dropOv');
+let fileImportAnchor=null;
+
+function canvasCenterWorld(){
+  const vw=cv.clientWidth||innerWidth,vh=cv.clientHeight||innerHeight;
+  return {x:(vw*0.5-tx)/z,y:(vh*0.5-ty)/z};
+}
+
+function requestImport(){
+  if(viewMode)return;
+  fileImportAnchor=canvasCenterWorld();
+  fileIn.click();
+}
 
 function exportFile(){
   try{
@@ -4631,31 +4843,380 @@ function exportFile(){
   }
 }
 
-function importJsonText(text){
+/* ---------- インポート確認モーダル & 回路マージ ---------- */
+const impOv=$('#impOv'),impClose=$('#impClose'),impCancel=$('#impCancel'),impExec=$('#impExec');
+const impFileName=$('#impFileName'),impCountComp=$('#impCountComp'),impCountWire=$('#impCountWire'),impCountLayer=$('#impCountLayer');
+const impViaInfo=$('#impViaInfo'),impWarn=$('#impWarn'),impMeta=$('#impMeta');
+const impModeMerge=$('#impModeMerge'),impModeOpen=$('#impModeOpen');
+const impLayerField=$('#impLayerField'),impLayerExisting=$('#impLayerExisting'),impLayerNew=$('#impLayerNew'),impLayerSel=$('#impLayerSel');
+const impViaField=$('#impViaField'),impViaAuto=$('#impViaAuto'),impViaKeep=$('#impViaKeep');
+let pendingImport=null;
+
+const viaChannelOf=item=>item&&item.k==='via'?(item.ch!==undefined?(((item.ch|0)%16)+16)%16:0):null;
+
+function prepareImport(text,filename,anchor){
+  let data;
   try{
-    const data=JSON.parse(text);
-    if(!data||!Array.isArray(data.cs)||!Array.isArray(data.wires)){
-      throw new Error('無効な回路データ形式です');
-    }
-    pushHist();
-    const skipped=restore(data);
-    fitView();
-    if(skipped>0)showToast(`未導入アドオンの部品 ${skipped}個をスキップして読み込みました`,true);
-    else showToast('回路JSONを読み込みました');
+    data=JSON.parse(text);
   }catch(e){
-    showToast('読み込みエラー: '+(e.message||'JSON解析に失敗しました'),true);
+    showToast('読み込みエラー: JSON解析に失敗しました',true);
+    return;
+  }
+  if(!data||!Array.isArray(data.cs)||!Array.isArray(data.wires)){
+    showToast('読み込みエラー: 無効な回路データ形式です',true);
+    return;
+  }
+  openImportModal(data,{filename,anchor});
+}
+
+function openImportModal(data,meta={}){
+  const filename=meta.filename||'回路JSON';
+  const anchor=(meta.anchor&&Number.isFinite(meta.anchor.x)&&Number.isFinite(meta.anchor.y))?meta.anchor:canvasCenterWorld();
+  const csArr=Array.isArray(data.cs)?data.cs:[];
+  const wiresArr=Array.isArray(data.wires)?data.wires:[];
+  const layerCount=(Array.isArray(data.layers)&&data.layers.length)?data.layers.length:1;
+  const inCh=[...new Set(csArr.map(viaChannelOf).filter(ch=>ch!==null))].sort((a,b)=>a-b);
+  const usedCh=new Set();
+  for(const c of compList)if(c.k==='via')usedCh.add((c.ch|0)&15);
+  const overlap=inCh.filter(ch=>usedCh.has(ch));
+
+  impFileName.textContent=filename;
+  impCountComp.textContent=String(csArr.length);
+  impCountWire.textContent=String(wiresArr.length);
+  impCountLayer.textContent=String(layerCount);
+  impViaInfo.textContent=inCh.length?`ビア: 使用 CH ${inCh.join(', CH ')}`:'ビア: なし';
+  if(overlap.length){
+    impWarn.hidden=false;
+    impWarn.textContent=`現在の回路で使用中のチャンネルと重複: CH ${overlap.join(', CH ')}`;
+  }else{
+    impWarn.hidden=true;
+    impWarn.textContent='';
+  }
+
+  impLayerSel.textContent='';
+  layers.forEach((l,i)=>{
+    const opt=document.createElement('option');
+    opt.value=String(l.id);
+    opt.textContent=`L${String(i+1).padStart(2,'0')}: ${l.name}`;
+    impLayerSel.append(opt);
+  });
+  const targetId=layers.some(l=>l.id===activeLayerId)?activeLayerId:layers[0].id;
+  impLayerSel.value=String(targetId);
+
+  const hasComps=compList.length>0;
+  impModeMerge.checked=hasComps;
+  impModeOpen.checked=!hasComps;
+  impLayerExisting.checked=true;
+  impLayerNew.checked=false;
+  impViaAuto.checked=true;
+  impViaKeep.checked=false;
+
+  pendingImport={data,filename,anchor};
+  syncImportModal();
+
+  if(impOv.hidden)lastFocusBeforeOverlay=document.activeElement;
+  impOv.hidden=false;
+  impClose.focus();
+}
+
+function syncImportModal(){
+  if(!pendingImport)return;
+  const merge=impModeMerge.checked;
+  impLayerField.classList.toggle('imp-field-disabled',!merge);
+  impViaField.classList.toggle('imp-field-disabled',!merge);
+  impLayerExisting.disabled=!merge;
+  impLayerNew.disabled=!merge;
+  impLayerSel.disabled=!merge||!impLayerExisting.checked;
+  impViaAuto.disabled=!merge;
+  impViaKeep.disabled=!merge;
+  const csArr=Array.isArray(pendingImport.data.cs)?pendingImport.data.cs:[];
+  const wiresArr=Array.isArray(pendingImport.data.wires)?pendingImport.data.wires:[];
+  const parts=[`取り込み: 部品 ${csArr.length} / 配線 ${wiresArr.length}`];
+  if(merge)parts.unshift(`現在: 部品 ${compList.length} / 配線 ${wires.length}`);
+  impMeta.textContent=parts.join(' ・ ');
+  impExec.textContent=merge?'組み込む':'開いて置換';
+}
+
+function closeImportModal(){
+  impOv.hidden=true;
+  pendingImport=null;
+  if(lastFocusBeforeOverlay){try{lastFocusBeforeOverlay.focus();}catch(e){}lastFocusBeforeOverlay=null;}
+}
+
+function executeImportOpen(data,filename){
+  pushHist();
+  const skipped=restore(data);
+  fitView();
+  if(skipped>0)showToast(`${filename} を開きました（未導入アドオンの部品 ${skipped}個をスキップ）`,true);
+  else showToast(`${filename} を開きました`);
+}
+
+function deepCloneSaveValue(v){
+  if(Array.isArray(v))return v.map(deepCloneSaveValue);
+  if(v&&typeof v==='object'){
+    if(ArrayBuffer.isView(v))return new v.constructor(v);
+    const o={};
+    for(const k in v){
+      if(!Object.prototype.hasOwnProperty.call(v,k))continue;
+      if(k==='__proto__'||k==='prototype'||k==='constructor')continue;
+      o[k]=deepCloneSaveValue(v[k]);
+    }
+    return o;
+  }
+  return v;
+}
+
+function uniqueLayerName(base){
+  base=String(base==null?'':base).trim()||'レイヤー';
+  let name=base,i=2;
+  while(layers.some(l=>l.name===name))name=`${base} (${i++})`;
+  return name;
+}
+
+function importLayerName(jsonName,filename,allowFileFallback){
+  const fileBase=String(filename||'').replace(/\.json$/i,'').trim();
+  let base=String(jsonName==null?'':jsonName).trim();
+  if(!base)base=fileBase||`レイヤー ${layers.length+1}`;
+  if(allowFileFallback&&layers.some(l=>l.name===base)&&fileBase&&!layers.some(l=>l.name===fileBase))base=fileBase;
+  return uniqueLayerName(base);
+}
+
+/**
+ * JSONデータを現在の回路へ結合するコア処理。
+ * インポートモーダルに依存せず、options で指定されたレイヤー・ビアCH・配置座標のみを使う。
+ * 戻り値: {addedIds, addedCount, wireCount, skipped, layers, viaRemapped, viaConflict}
+ */
+function mergeCircuitData(data,options={}){
+  if(!data||typeof data!=='object')data={};
+  const opts={
+    targetLayerId:activeLayerId,
+    newLayer:false,
+    viaMode:'auto',
+    anchor:{x:0,y:0},
+    filename:'',
+    ...options
+  };
+  const anchor=(opts.anchor&&Number.isFinite(opts.anchor.x)&&Number.isFinite(opts.anchor.y))?opts.anchor:{x:0,y:0};
+  const csIn=Array.isArray(data.cs)?data.cs:[];
+  const wiresIn=Array.isArray(data.wires)?data.wires:[];
+  const importable=csIn.filter(item=>item&&typeof item.k==='string'&&Object.prototype.hasOwnProperty.call(D,item.k));
+  const result={addedIds:[],addedCount:0,wireCount:0,skipped:csIn.length-importable.length,layers:[],viaRemapped:false,viaConflict:false};
+  if(!importable.length)return result;
+
+  /* Viaチャンネルの再割り当て（現在の回路で使用中のCHを避ける） */
+  const usedCh=new Set();
+  for(const c of compList)if(c.k==='via')usedCh.add((c.ch|0)&15);
+  const inCh=[...new Set(importable.map(viaChannelOf).filter(ch=>ch!==null))].sort((a,b)=>a-b);
+  const chMap=new Map();
+  if(opts.viaMode==='auto'){
+    for(const oldCh of inCh){
+      let newCh=-1;
+      for(let ch=0;ch<16;ch++){
+        if(!usedCh.has(ch)){newCh=ch;break;}
+      }
+      if(newCh<0){newCh=oldCh;result.viaConflict=true;}
+      else usedCh.add(newCh);
+      chMap.set(oldCh,newCh);
+    }
+    result.viaRemapped=inCh.some(ch=>chMap.get(ch)!==ch);
+  }
+
+  pushHist();
+
+  /* レイヤーの割り当て */
+  const sourceLayers=(Array.isArray(data.layers)&&data.layers.length)
+    ?data.layers.map((l,i)=>({
+        id:(l&&Number.isFinite(+l.id))?(+l.id):(i+1),
+        name:(l&&l.name!=null&&String(l.name).trim())?String(l.name):`レイヤー ${i+1}`
+      }))
+    :null;
+  let layerMap=null,targetLayerId=activeLayerId;
+  if(opts.newLayer){
+    let maxLayerId=lnid;
+    for(const l of layers)if(l.id>maxLayerId)maxLayerId=l.id;
+    lnid=maxLayerId;
+    const created=[];
+    if(sourceLayers&&sourceLayers.length>1){
+      layerMap=new Map();
+      for(const il of sourceLayers){
+        const id=++lnid;
+        layers.push({id,name:il.name});
+        layerMap.set(il.id,id);
+        created.push(id);
+      }
+    }else{
+      const id=++lnid;
+      const name=importLayerName(sourceLayers?sourceLayers[0].name:'',opts.filename,true);
+      layers.push({id,name});
+      layerMap=new Map();
+      if(sourceLayers&&sourceLayers[0])layerMap.set(sourceLayers[0].id,id);
+      created.push(id);
+    }
+    targetLayerId=created[0];
+    result.layers=created;
+  }else{
+    targetLayerId=layers.some(l=>l.id===opts.targetLayerId)?opts.targetLayerId:activeLayerId;
+  }
+  const firstNewLayer=result.layers[0]||targetLayerId;
+  const layerFor=item=>{
+    if(!opts.newLayer)return targetLayerId;
+    if(sourceLayers&&sourceLayers.length>1){
+      return (item&&layerMap.has(item.layer))?layerMap.get(item.layer):firstNewLayer;
+    }
+    return firstNewLayer;
+  };
+
+  /* 部品の複製とID再採番 */
+  const props=getAllSaveProps();
+  const idMap=new Map();
+  let maxId=nid;
+  for(const c of compList)if(c.id>maxId)maxId=c.id;
+  nid=maxId;
+  for(const item of importable){
+    const assignedLayer=layerFor(item);
+    const id=++nid;
+    if(item.id!==undefined)idMap.set(item.id,id);
+    const c={id,k:item.k,x:Number.isFinite(+item.x)?+item.x:0,y:Number.isFinite(+item.y)?+item.y:0,hz:item.hz!==undefined?item.hz:1,layer:assignedLayer};
+    for(let i=0;i<props.length;i++){
+      const p=props[i];
+      if(item[p]!==undefined)c[p]=deepCloneSaveValue(item[p]);
+    }
+    c.layer=assignedLayer;
+    const def=D[item.k];
+    if(def&&typeof def.init==='function')def.init(c,item);
+    if(item.k==='via'){
+      let ch=item.ch!==undefined?(((item.ch|0)%16)+16)%16:0;
+      if(chMap.size&&chMap.has(ch))ch=chMap.get(ch);
+      c.ch=ch;
+    }
+    if(item.k==='label'){
+      c.bits=item.bits!==undefined?item.bits:2;
+      c.lw=item.lw!==undefined?item.lw:D.label.w;
+      c.lbls=Array.isArray(item.lbls)?deepCloneSaveValue(item.lbls):defaultLabels();
+    }
+    if(BUS_COMP_SET.has(item.k)){
+      c.bits=item.bits!==undefined?item.bits:4;
+      if(item.k==='bus_in')c.bval=(item.bval!==undefined?(c.bval>>>0):0)&bitMask(c.bits);
+    }
+    if(item.k==='gate_n'){c.nin=item.nin||3;c.gt=item.gt||'and';}
+    if(item.k==='gate_bus'){c.gt=item.gt||'and';}
+    if(item.k==='rec'){c.rs=0;c.pr=0;c.ps=0;}
+    const nIn=getIns(c).length,nOut=getOuts(c).length;
+    c.o=new Uint32Array(nOut);
+    c.inBuf=new Uint32Array(nIn);
+    c.outBuf=new Uint32Array(nOut);
+    c.inSrc=Array.from({length:nIn},()=>[]);
+    cs.set(c.id,c);
+    result.addedIds.push(c.id);
+  }
+
+  /* 取り込み部品のバウンディングボックス中心を anchor に合わせる */
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const id of result.addedIds){
+    const c=cs.get(id),[bx,by,bw,bh]=bb(c);
+    if(bx<x0)x0=bx;
+    if(by<y0)y0=by;
+    if(bx+bw>x1)x1=bx+bw;
+    if(by+bh>y1)y1=by+bh;
+  }
+  const cx=Number.isFinite(x0)?(x0+x1)*0.5:0;
+  const cy=Number.isFinite(y0)?(y0+y1)*0.5:0;
+  for(const id of result.addedIds){
+    const c=cs.get(id);
+    c.x=sn(c.x-cx+anchor.x);
+    c.y=sn(c.y-cy+anchor.y);
+  }
+
+  /* 配線の複製（両端が複製済みで同一レイヤーのみ） */
+  let maxW=wnid;
+  for(const w of wires)if(w.id>maxW)maxW=w.id;
+  wnid=maxW;
+  for(const w of wiresIn){
+    if(!w)continue;
+    const a=idMap.get(w.a),b=idMap.get(w.b);
+    if(a===undefined||b===undefined)continue;
+    const ca=cs.get(a),cb=cs.get(b);
+    if(!ca||!cb||ca.layer!==cb.layer)continue;
+    const ap=w.ap,bp=w.bp;
+    if(!Number.isInteger(ap)||!Number.isInteger(bp)||ap<0||bp<0)continue;
+    if(ap>=getOuts(ca).length||bp>=getIns(cb).length)continue;
+    const nw={id:++wnid,a,ap,b,bp};
+    wires.push(nw);
+    updateWireGeo(nw);
+    result.wireCount++;
+  }
+
+  /* 配置直後の操作状態 */
+  activeLayerId=targetLayerId;
+  if(selMode)setSelMode(false);
+  if(unwMode)setUnwMode(false);
+  selws.clear();
+  ms=new Set(result.addedIds);
+  rebuildGraph();
+  step(0);
+  dirtySim=dirtyDraw=dirtyUI=true;
+  wake();
+
+  result.addedCount=result.addedIds.length;
+  const notes=[];
+  if(result.skipped>0)notes.push(`未導入アドオンの部品 ${result.skipped}個をスキップ`);
+  if(result.viaConflict)notes.push('ビアCHの空きが不足したため一部が重複しています');
+  else if(result.viaRemapped)notes.push('ビアCHを空き番号へ自動調整');
+  const msg=`回路を組み込みました（部品 ${result.addedCount} / 配線 ${result.wireCount}）`;
+  showToast(notes.length?`${msg}。${notes.join('。')}`:msg,result.skipped>0||result.viaConflict);
+  return result;
+}
+
+function executeImportMerge(data,options,filename){
+  if(!Array.isArray(data.cs)||data.cs.length===0){
+    showToast('組み込む部品がありません',true);
+    return;
+  }
+  const result=mergeCircuitData(data,options);
+  if(!result.addedCount){
+    const extra=result.skipped>0?`（未導入アドオンの部品 ${result.skipped}個）`:'';
+    showToast(`組み込む部品がありません${extra}`,true);
   }
 }
 
+function readImportFile(file,anchor){
+  const r=new FileReader();
+  r.onload=()=>prepareImport(String(r.result||''),file.name,anchor);
+  r.onerror=()=>showToast('ファイルの読み込みに失敗しました',true);
+  r.readAsText(file);
+}
+
+/* ---------- インポートモーダルの操作 ---------- */
+[impModeMerge,impModeOpen,impLayerExisting,impLayerNew,impViaAuto,impViaKeep].forEach(el=>{
+  el.addEventListener('change',syncImportModal);
+});
+impClose.onclick=closeImportModal;
+impCancel.onclick=closeImportModal;
+impOv.addEventListener('click',e=>{if(e.target===impOv)closeImportModal();});
+impExec.onclick=()=>{
+  const p=pendingImport;if(!p)return;
+  const merge=impModeMerge.checked;
+  const options={
+    targetLayerId:+impLayerSel.value,
+    newLayer:merge&&impLayerNew.checked,
+    viaMode:(merge&&impViaKeep.checked)?'keep':'auto',
+    anchor:p.anchor,
+    filename:p.filename
+  };
+  closeImportModal();
+  if(merge)executeImportMerge(p.data,options,p.filename);
+  else executeImportOpen(p.data,p.filename);
+};
+
 $('#exp').onclick=exportFile;
-$('#imp').onclick=()=>{if(!viewMode)fileIn.click();};
+$('#imp').onclick=requestImport;
 fileIn.onchange=()=>{
   const f=fileIn.files&&fileIn.files[0];
   fileIn.value='';
   if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>importJsonText(String(r.result||''));
-  r.readAsText(f);
+  const anchor=fileImportAnchor||canvasCenterWorld();
+  fileImportAnchor=null;
+  readImportFile(f,anchor);
 };
 
 let dropCnt=0;
@@ -4682,9 +5243,7 @@ window.addEventListener('drop',e=>{
     showToast('JSONファイルをドロップしてください',true);
     return;
   }
-  const r=new FileReader();
-  r.onload=()=>importJsonText(String(r.result||''));
-  r.readAsText(f);
+  readImportFile(f,pt(e));
 });
 
 /* ---------- サンプル回路プリセット ---------- */
