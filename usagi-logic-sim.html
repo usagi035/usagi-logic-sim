@@ -2004,7 +2004,38 @@
       </div>
       <div class="seg-btns"><button class="btn" id="wcReset" type="button">標準色に戻す</button></div>
     </div>
+    <!-- 録画設定 -->
+    <div class="sec" id="recOptSec">
+      <h2>録画設定</h2>
+      <div class="seg-btns" id="recPresets" style="margin-top:0;margin-bottom:8px">
+        <button class="btn" type="button" data-rp="lite">軽量</button>
+        <button class="btn" type="button" data-rp="std">標準</button>
+        <button class="btn" type="button" data-rp="high">高画質</button>
+      </div>
 
+      <label class="field-lbl" for="recFps">フレームレート (FPS)</label>
+      <select id="recFps">
+        <option value="0">自動（モニター追従）</option>
+        <option value="60" selected>60 fps（推奨）</option>
+        <option value="30">30 fps（標準）</option>
+        <option value="24">24 fps</option>
+        <option value="15">15 fps（軽量）</option>
+      </select>
+
+      <label class="field-lbl" for="recMbps">映像ビットレート (Mbps)</label>
+      <div class="clk">
+        <input type="range" id="recMbps" min="1" max="32" step="1" value="12">
+        <output id="recMbpsV" for="recMbps">12 Mbps</output>
+      </div>
+
+      <label class="field-lbl" for="recMime">動画形式 / コーデック</label>
+      <select id="recMime"></select>
+
+      <div class="val-readout" id="recInfo"></div>
+      <div class="seg-btns">
+        <button class="btn" id="recResetOpt" type="button">初期設定に戻す</button>
+      </div>
+    </div>
     <!-- 回路の統計 -->
     <div class="sec" id="statSec">
       <h2>回路の統計</h2>
@@ -5165,6 +5196,113 @@
 
     /* ---------- キャンバス録画機能 ---------- */
     const recBtn = $('#recBtn'), recBadge = $('#recBadge'), recBadgeTxt = $('#recBadgeTxt');
+    const recFpsEl = $('#recFps'), recMbpsEl = $('#recMbps'), recMbpsV = $('#recMbpsV');
+    const recMimeEl = $('#recMime'), recPresetsEl = $('#recPresets'), recResetOptBtn = $('#recResetOpt'), recInfoEl = $('#recInfo');
+
+    const REC_OPT_KEY = 'logicsim-rec-options';
+    const REC_DEFAULTS = { fps: 60, mbps: 12, mime: 'auto' };
+    const REC_PRESETS = {
+      lite: { fps: 30, mbps: 4 },
+      std: { fps: 60, mbps: 12 },
+      high: { fps: 60, mbps: 24 }
+    };
+    const REC_MIME_CANDIDATES = [
+      { value: 'video/webm;codecs=vp9', label: 'WebM (VP9・高画質)', ext: 'webm' },
+      { value: 'video/webm;codecs=av01', label: 'WebM (AV1・高圧縮)', ext: 'webm' },
+      { value: 'video/webm;codecs=vp8', label: 'WebM (VP8・軽量)', ext: 'webm' },
+      { value: 'video/mp4;codecs=avc1.42E01E', label: 'MP4 (H.264)', ext: 'mp4' },
+      { value: 'video/mp4', label: 'MP4 (標準)', ext: 'mp4' },
+      { value: 'video/webm', label: 'WebM (標準)', ext: 'webm' }
+    ];
+
+    let recOpts = { ...REC_DEFAULTS };
+    try {
+      const saved = JSON.parse(localStorage.getItem(REC_OPT_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        if ([0, 15, 24, 30, 60].includes(+saved.fps)) recOpts.fps = +saved.fps;
+        if (Number.isFinite(+saved.mbps)) recOpts.mbps = Math.max(1, Math.min(32, Math.round(+saved.mbps)));
+        if (typeof saved.mime === 'string') recOpts.mime = saved.mime;
+      }
+    } catch (e) { }
+
+    function getSupportedRecMimes() {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return [];
+      return REC_MIME_CANDIDATES.filter(c => MediaRecorder.isTypeSupported(c.value));
+    }
+
+    function resolveRecMime(pref) {
+      const supported = getSupportedRecMimes();
+      if (pref && pref !== 'auto') {
+        const hit = supported.find(c => c.value === pref);
+        if (hit) return hit;
+      }
+      return supported[0] || { value: '', label: 'ブラウザ既定', ext: 'webm' };
+    }
+
+    function saveRecOptions() {
+      try { localStorage.setItem(REC_OPT_KEY, JSON.stringify(recOpts)); } catch (e) { }
+    }
+
+    function syncRecOptionUI() {
+      if (!recFpsEl) return;
+      recFpsEl.value = String(recOpts.fps);
+      recMbpsEl.value = String(recOpts.mbps);
+      recMbpsV.textContent = `${recOpts.mbps} Mbps`;
+      recMimeEl.value = [...recMimeEl.options].some(o => o.value === recOpts.mime) ? recOpts.mime : 'auto';
+
+      const mbPerMin = Math.round(recOpts.mbps * 7.5);
+      const chosen = resolveRecMime(recOpts.mime);
+      const fpsTxt = recOpts.fps > 0 ? `${recOpts.fps}fps` : '自動fps';
+      recInfoEl.textContent = `目安: 約${mbPerMin} MB/分（${fpsTxt} / .${chosen.ext}）`;
+
+      recPresetsEl.querySelectorAll('[data-rp]').forEach(btn => {
+        const p = REC_PRESETS[btn.dataset.rp];
+        btn.classList.toggle('pri', !!p && p.fps === recOpts.fps && p.mbps === recOpts.mbps);
+      });
+
+      const locked = recState.active;
+      recFpsEl.disabled = locked;
+      recMbpsEl.disabled = locked;
+      recMimeEl.disabled = locked;
+      recResetOptBtn.disabled = locked;
+      recPresetsEl.querySelectorAll('button').forEach(b => { b.disabled = locked; });
+    }
+
+    function initRecOptionsUI() {
+      if (!recMimeEl) return;
+      recMimeEl.textContent = '';
+      const autoOpt = document.createElement('option');
+      autoOpt.value = 'auto';
+      autoOpt.textContent = '自動（推奨コーデック）';
+      recMimeEl.append(autoOpt);
+      for (const c of getSupportedRecMimes()) {
+        const opt = document.createElement('option');
+        opt.value = c.value;
+        opt.textContent = c.label;
+        recMimeEl.append(opt);
+      }
+
+      recFpsEl.onchange = () => { recOpts.fps = +recFpsEl.value; saveRecOptions(); syncRecOptionUI(); };
+      recMbpsEl.oninput = () => { recOpts.mbps = +recMbpsEl.value; saveRecOptions(); syncRecOptionUI(); };
+      recMimeEl.onchange = () => { recOpts.mime = recMimeEl.value; saveRecOptions(); syncRecOptionUI(); };
+      recPresetsEl.onclick = e => {
+        const btn = e.target.closest('[data-rp]');
+        if (!btn || recState.active) return;
+        const p = REC_PRESETS[btn.dataset.rp];
+        if (!p) return;
+        recOpts.fps = p.fps;
+        recOpts.mbps = p.mbps;
+        saveRecOptions();
+        syncRecOptionUI();
+      };
+      recResetOptBtn.onclick = () => {
+        if (recState.active) return;
+        recOpts = { ...REC_DEFAULTS };
+        saveRecOptions();
+        syncRecOptionUI();
+      };
+      syncRecOptionUI();
+    }
 
     function syncRecUI() {
       const act = recState.active;
@@ -5173,6 +5311,7 @@
       recBtn.classList.toggle('on', act);
       recBtn.setAttribute('aria-pressed', String(act));
       recBtn.textContent = act ? '録画停止' : '録画';
+      syncRecOptionUI();
     }
 
     function updateRecordingFrame(now) {
@@ -5185,7 +5324,7 @@
       }
     }
 
-    function startRecording(ownerComp = null) {
+    function startRecording(ownerComp = null, overrides = null) {
       if (recState.active) return;
       if (typeof MediaRecorder === 'undefined' || typeof cv.captureStream !== 'function') {
         if (ownerComp) ownerComp.rs = 0;
@@ -5193,12 +5332,19 @@
         return;
       }
       try {
-        const mimes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-        const mime = mimes.find(m => MediaRecorder.isTypeSupported(m)) || '';
-        const stream = cv.captureStream(30);
-        const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        const cfg = { ...recOpts, ...(overrides || {}) };
+        const fps = Number.isFinite(+cfg.fps) ? Math.max(0, Math.min(120, +cfg.fps)) : 60;
+        const mbps = Number.isFinite(+cfg.mbps) ? Math.max(1, Math.min(50, +cfg.mbps)) : 12;
+        const chosen = resolveRecMime(cfg.mime);
+
+        const stream = fps > 0 ? cv.captureStream(fps) : cv.captureStream();
+        const mrOpts = { videoBitsPerSecond: Math.round(mbps * 1_000_000) };
+        if (chosen.value) mrOpts.mimeType = chosen.value;
+
+        const recorder = new MediaRecorder(stream, mrOpts);
         recState.chunks = [];
-        recState.mime = mime || 'video/webm';
+        recState.mime = chosen.value || recorder.mimeType || 'video/webm';
+        recState.ext = chosen.ext || (recState.mime.includes('mp4') ? 'mp4' : 'webm');
         recState.stream = stream;
         recState.recorder = recorder;
         recState.ownerComp = ownerComp;
@@ -5213,20 +5359,22 @@
           const chunks = recState.chunks.slice();
           recState.chunks = [];
           if (!silent && chunks.length) {
+            const ext = recState.ext || 'webm';
             const blob = new Blob(chunks, { type: recState.mime });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `logic-sim-${Date.now()}.webm`;
+            a.download = `logic-sim-${Date.now()}.${ext}`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 4000);
-            showToast('録画ファイル(.webm)を保存しました');
+            showToast(`録画ファイル(.${ext})を保存しました`);
           }
         };
         recorder.start(250);
         syncRecUI();
         dirtyDraw = dirtyUI = true; wake();
-        showToast('録画を開始しました');
+        const fpsTxt = fps > 0 ? `${fps}fps` : '自動fps';
+        showToast(`録画を開始しました（${fpsTxt} / ${mbps}Mbps）`);
       } catch (e) {
         console.error(e);
         if (ownerComp) ownerComp.rs = 0;
@@ -5250,6 +5398,7 @@
       dirtyDraw = dirtyUI = true; wake();
     }
 
+    initRecOptionsUI();
     recBtn.onclick = () => {
       if (recState.active) stopRecording(false);
       else startRecording(null);
